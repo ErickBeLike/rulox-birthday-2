@@ -1,0 +1,8 @@
+:host { display: block; width: 100%; height: 100%; }
+.experience { position: relative; width: 100vw; height: 100dvh; min-height: 100%; overflow: hidden; background: #020303; }
+.start-screen { position:absolute; inset:0; display:grid; place-content:center; gap:18px; text-align:center; background:radial-gradient(circle,#111 0,#030303 55%,#000 100%); font-family: monospace; }
+.start-mark { color:#b8b8a8; letter-spacing:.32em; font-size:clamp(10px,1.2vw,16px); }
+.start-screen p { color:#777; font-size:12px; }
+.start-button { border:1px solid #e7e1ce; color:#f4efe2; background:#090909; padding:16px 28px; letter-spacing:.18em; box-shadow:0 0 28px rgba(255,255,255,.08); }
+.start-button:hover { background:#f4efe2; color:#111; }
+.audio-control { position:absolute; right:16px; top:16px; z-index:40; border:1px solid rgba(200,220,190,.35); background:rgba(0,0,0,.7); color:#b3c4af; font:11px monospace; letter-spacing:.12em; padding:8px 10px; }

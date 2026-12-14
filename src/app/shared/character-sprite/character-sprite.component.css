@@ -1,0 +1,4 @@
+:host { position:absolute; z-index:5; left:50%; bottom:23%; transform:translateX(-50%); }
+.sprite-stage { width:min(300px,28vw); height:min(300px,38vh); display:grid; place-items:center; animation:idle 3.2s ease-in-out infinite; filter:drop-shadow(0 18px 18px rgba(0,0,0,.9)); }
+.sprite-stage img { max-width:100%;max-height:100%;object-fit:contain }.sprite-stage.enter { animation:enter .9s cubic-bezier(.2,.8,.2,1) both }.sprite-stage.hidden { display:none }
+@keyframes idle { 0%,100% { transform:translateY(0) }50% {transform:translateY(-7px)} }@keyframes enter {0%{transform:translateX(240px);opacity:0;filter:blur(8px)}60%{filter:blur(1px)}100%{transform:translateX(0);opacity:1}}

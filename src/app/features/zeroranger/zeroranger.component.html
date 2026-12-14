@@ -1,0 +1,50 @@
+<section class="arcade-stage">
+  <canvas #gameCanvas aria-label="ZeroRanger arcade game"></canvas>
+
+  @if (fighterSelection && !loading && !loadingError) {
+    <div class="fighter-select">
+      <button [class.selected]="selectedFighter === 'DECKER'" (click)="selectFighter('DECKER')">
+        <span class="ship-art">
+          <img class="ship-image" src="/assets/pjs/Decker_ship_hitbox.gif" alt="Decker">
+          @if (selectedFighter === 'DECKER') {
+            <img class="ship-reflection" src="/assets/pjs/Decker_ship_hitbox.gif" alt="" aria-hidden="true">
+          }
+        </span>
+        <strong>DECKER</strong>
+        <span>Velocidad y disparo concentrado.</span>
+        <small>1 / CLICK</small>
+      </button>
+      <button [class.selected]="selectedFighter === 'RYBB'" (click)="selectFighter('RYBB')">
+        <span class="ship-art">
+          <img class="ship-image" src="/assets/pjs/Rybb_ship_hitbox.gif" alt="Rybb">
+          @if (selectedFighter === 'RYBB') {
+            <img class="ship-reflection" src="/assets/pjs/Rybb_ship_hitbox.gif" alt="" aria-hidden="true">
+          }
+        </span>
+        <strong>RYBB</strong>
+        <span>Potencia y cobertura amplia.</span>
+        <small>2 / CLICK</small>
+      </button>
+      <button class="launch-button" (click)="startGame()">SELECT AND START</button>
+    </div>
+  }
+
+  @if (paused) {
+    <div class="arcade-overlay"><div class="arcade-panel"><h2>PAUSED</h2><button (click)="togglePause()">RESUME</button><button (click)="skipChallenge()">Saltar desafío (lo suponía...)</button></div></div>
+  }
+  @if (gameOver) {
+    <div class="arcade-overlay">
+      <div class="arcade-panel game-over">
+        <h2>GAME OVER</h2>
+        <button (click)="continue()">CONTINUE</button>
+        <button (click)="retry()">RETRY</button>
+        <button (click)="skip()">SKIP</button>
+      </div>
+    </div>
+  }
+  @if (skipSequence) {
+    <div class="arcade-overlay skip-overlay" (click)="advanceSkip()">
+      <div class="skip-message">{{ skipLines[skipIndex] }}</div>
+    </div>
+  }
+</section>

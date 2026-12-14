@@ -1,0 +1,39 @@
+<section class="epilogue-scene" (click)="onConversationClick($event)">
+  <div class="intro-atmosphere"></div>
+  @if (phase === 'hollow') {
+    <app-dialogue-box #hollowIntro class="chat-hollow" [lines]="hollowLines" [speed]="34" [screenControlled]="true" (sequenceComplete)="onHollowComplete()"></app-dialogue-box>
+  }
+  @if (phase === 'erick') {
+    @if (sequenceIndex === 5) {
+      <div class="birthday-message">¡UN FELIZ CUMPLEAÑOS!</div>
+    }
+    <app-dialogue-box
+      #hollowDialogue
+      class="chat-hollow"
+      [lines]="hollowLine"
+      [inactive]="currentEntry?.speaker !== 'HOLLOW KNIGHT'"
+      [speed]="30"
+      [screenControlled]="true"
+      (lineStarted)="onDialogueLineStarted($event)"
+      (sequenceComplete)="advanceSequence()">
+    </app-dialogue-box>
+    <app-dialogue-box
+      #erickDialogue
+      class="chat-erick"
+      [lines]="erickLine"
+      [inactive]="currentEntry?.speaker !== 'ERICK'"
+      [speed]="30"
+      [screenControlled]="true"
+      (lineStarted)="onDialogueLineStarted($event)"
+      (sequenceComplete)="advanceSequence()">
+    </app-dialogue-box>
+  }
+  <button class="exit-button" (click)="onExitClick($event)">EXIT</button>
+  @if (exitJoke) {
+    <div class="exit-joke" (click)="$event.stopPropagation(); dismissExitJoke()">
+      <p>¿A dónde vas, gordo?</p>
+      <button (click)="dismissExitJoke(); restart()">REINICIAR EXPERIENCIA</button>
+      <button (click)="dismissExitJoke()">QUEDARSE</button>
+    </div>
+  }
+</section>

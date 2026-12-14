@@ -1,0 +1,12 @@
+@if (current) {
+  <div class="dialogue-shell" [class.inactive]="inactive" [class.erick]="current.speaker === 'ERICK'" (click)="onClick()" role="button" tabindex="0">
+    @if (current.image) {
+      <img class="dialogue-avatar" [src]="current.image" [alt]="current.speaker">
+    }
+    <div class="dialogue-copy">
+      <div class="speaker">{{ current.speaker }}</div>
+      <div class="text">{{ visibleText }}@if (visibleText !== '...') {<span class="caret">_</span>}</div>
+    </div>
+    <div class="continue-mark">CLICK / ENTER</div>
+  </div>
+}

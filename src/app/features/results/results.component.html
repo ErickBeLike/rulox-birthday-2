@@ -1,0 +1,28 @@
+<section class="results-screen">
+  <div class="victory-burst" aria-hidden="true"></div>
+  <img class="victory-cake" src="/assets/general/cake.png" alt="" aria-hidden="true">
+  <div class="results-panel">
+    @if (flow.stats$ | async; as stats) {
+      <div class="eyebrow">OPERATION COMPLETE</div>
+      <h1>HAPPY BIRTHDAY</h1>
+      <h2>RULOX!</h2>
+      <div class="reward-block">
+        <span>REWARD UNLOCKED</span>
+        <strong>STEAM GIFT</strong>
+        <p>"Your present is waiting for you."</p>
+      </div>
+      <div class="stats-grid">
+        <div><span>TIME</span><strong>{{ stats.time | number:'1.0-0' }}s</strong></div>
+        <div><span>SCORE</span><strong>{{ stats.score }}</strong></div>
+        <div><span>ENEMIES</span><strong>{{ stats.enemiesDefeated }}</strong></div>
+        <div><span>DAMAGE</span><strong>{{ stats.damageReceived }}</strong></div>
+        <div><span>DEATHS</span><strong>{{ stats.deaths }}</strong></div>
+        <div><span>RANK</span><strong>{{ stats.skipped ? 'CERTIFIED GRANDPA' : (stats.won ? 'REFLEXES STILL OPERATIONAL' : 'SURVIVOR') }}</strong></div>
+      </div>
+      <div class="result-actions">
+        <button class="claim-button" (click)="claimReward()">CLAIM REWARD</button>
+        <button class="continue-button" (click)="continue()">CONTINUE</button>
+      </div>
+    }
+  </div>
+</section>

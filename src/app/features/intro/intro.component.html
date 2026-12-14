@@ -1,0 +1,6 @@
+<section class="intro-scene">
+  @if (revealed) {
+    <div class="intro-atmosphere"></div>
+    <app-dialogue-box [lines]="lines" [speed]="34" (sequenceComplete)="beginGame()"></app-dialogue-box>
+  }
+</section>
