@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GameFlowService } from '../../core/game-flow.service';
 import { AudioManagerService } from '../../core/audio-manager.service';
+import { openSteamReward, STEAM_REWARD_URL } from '../../core/steam-reward';
 
 @Component({
   selector: 'app-results',
@@ -11,7 +12,7 @@ import { AudioManagerService } from '../../core/audio-manager.service';
   styleUrl: './results.component.css'
 })
 export class ResultsComponent implements OnInit {
-  rewardUrl = 'steam://openurl/https://steamcommunity.com/my/notifications/';
+  rewardUrl = STEAM_REWARD_URL;
 
   constructor(readonly flow: GameFlowService, private audio: AudioManagerService) {}
 
@@ -21,7 +22,7 @@ export class ResultsComponent implements OnInit {
 
   claimReward(): void {
     if (this.rewardUrl && !this.rewardUrl.startsWith('CONFIGURE')) {
-      window.open(this.rewardUrl, '_blank', 'noopener,noreferrer');
+      openSteamReward(this.rewardUrl);
     } else {
       alert('Configura rewardUrl en ResultsComponent con el enlace o instrucción del regalo de Steam.');
     }

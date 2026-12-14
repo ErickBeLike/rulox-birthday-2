@@ -33,6 +33,7 @@
     <div class="exit-joke" (click)="$event.stopPropagation(); dismissExitJoke()">
       <p>¿A dónde vas, gordo?</p>
       <button (click)="dismissExitJoke(); restart()">REINICIAR EXPERIENCIA</button>
+      <button (click)="claimReward($event)">RECLAMAR REGALO</button>
       <button (click)="dismissExitJoke()">QUEDARSE</button>
       <small class="exit-note">(realmente ya puedes irte, jeje, no te preocupes)</small>
     </div>

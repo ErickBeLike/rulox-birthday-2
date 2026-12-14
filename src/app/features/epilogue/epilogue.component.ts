@@ -2,6 +2,7 @@ import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/
 import { DialogueBoxComponent, DialogueLine } from '../../shared/dialogue-box/dialogue-box.component';
 import { GameFlowService } from '../../core/game-flow.service';
 import { AudioManagerService } from '../../core/audio-manager.service';
+import { openSteamReward } from '../../core/steam-reward';
 
 interface EpilogueEntry { speaker:'HOLLOW KNIGHT'|'ERICK'; text:string; conversation:boolean }
 
@@ -453,6 +454,11 @@ export class EpilogueComponent implements OnInit, OnDestroy {
   onExitClick(event:MouseEvent):void {
     event.stopPropagation();
     this.requestExit();
+  }
+
+  claimReward(event:MouseEvent):void {
+    event.stopPropagation();
+    openSteamReward();
   }
 
   private scheduleFinalPause():void {if(this.waitTimer)return;this.waitTimer=setTimeout(()=>{this.waitTimer=null;this.sequenceIndex=Math.max(0,this.sequence.length-4);this.syncDialogueLines();},14000);}

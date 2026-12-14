@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { EpilogueComponent } from './epilogue.component';
+import { STEAM_REWARD_URL } from '../../core/steam-reward';
 
 describe('EpilogueComponent', () => {
   let component: EpilogueComponent;
@@ -35,5 +36,16 @@ describe('EpilogueComponent', () => {
     fixture.detectChanges();
 
     expect(component.currentEntry?.text).toBe('No le hagas caso, manín. Solo está molesto de que no lo puse como temática principal.');
+  });
+
+  it('opens the same Steam reward URL from the EXIT dialog', () => {
+    spyOn(window, 'open');
+    component.requestExit();
+    fixture.detectChanges();
+
+    const claimButton = fixture.nativeElement.querySelector('.exit-joke button:nth-of-type(2)') as HTMLButtonElement;
+    claimButton.click();
+
+    expect(window.open).toHaveBeenCalledWith(STEAM_REWARD_URL, '_blank', 'noopener,noreferrer');
   });
 });

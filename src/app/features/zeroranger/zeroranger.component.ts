@@ -42,7 +42,11 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
   loadingProgress=0;
   loadingError='';
 
-  skipLines=['JAJAJAJAJAJAJA','Ni siquiera pudiste con esto, gordo.','Está bien, tampoco esperábamos mucho de ti.','Vamos, continúa. El regalo no se va a entregar solo.'];
+  skipLines=[
+    'Se supone que ese botón no se iba a usar.',
+    'Pero ya veo que sí...',
+    'En fin, tampoco podemos pedirle tanto a un gordo un año más viejo. JAJAJAJ'
+  ];
   skipIndex=0;
   debug=false;
   fps=0;
@@ -195,22 +199,31 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     this.lastTime=performance.now();this.audio.playScene('gameplay');
   }
   retry():void { this.resetLevel();this.loseSoundPlayed=false;this.challengeSkipped=false;this.audio.playScene('gameplay'); }
-  skip():void { this.skipSequence=true; }
-  advanceSkip():void { if(this.skipIndex<this.skipLines.length-1)this.skipIndex++;else this.finish(true,false); }
+  skip():void { this.beginSkipSequence(); }
+  advanceSkip():void { if(this.skipIndex<this.skipLines.length-1)this.skipIndex++;else this.finish(true,true); }
   skipChallenge():void {
-    if(this.challengeSkipped)return;
+    this.beginSkipSequence();
+  }
+
+  private beginSkipSequence():void {
+    if(this.challengeSkipped||this.skipSequence||this.finished)return;
     this.challengeSkipped=true;
     this.paused=false;
     this.gameOver=false;
-    this.skipSequence=false;
-    this.hidden=true;
+    this.skipSequence=true;
+    this.skipIndex=0;
     this.keys.clear();
     this.bullets=[];
     this.enemies=[];
     this.particles=[];
     this.powerups=[];
+    this.waveEnemyQueue=[];
+    this.diverQueueRemaining=0;
+    this.diverBatchesRemaining=0;
+    this.bossEnemy=undefined;
+    this.bossWaveActive=false;
+    this.bossActive=false;
     this.bossDead=true;
-    this.finish(false,true);
   }
 
   private resetLevel():void {
