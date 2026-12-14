@@ -433,7 +433,8 @@ export class EpilogueComponent implements OnInit, OnDestroy {
   }
 
   @HostListener('window:keydown.enter', ['$event'])
-  onDialogueKey(event:KeyboardEvent):void {
+  onDialogueKey(event:Event):void {
+    if(!(event instanceof KeyboardEvent))return;
     if(event.repeat)return;
     event.preventDefault();
     this.activeDialogue?.advance();
