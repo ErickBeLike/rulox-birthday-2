@@ -6,7 +6,7 @@ import { AudioManagerService } from '../../core/audio-manager.service';
 
 interface PlayerEntity { x:number; y:number; w:number; h:number; vx:number; vy:number }
 interface Bullet { x:number; y:number; vx:number; vy:number; w:number; h:number; damage:number; owner:'player'|'enemy'; shape:'line'|'dot'|'diamond'; consumed?:boolean; penetration?:number }
-interface EnemyEntity { x:number; y:number; vx:number; vy:number; age:number; hp:number; maxHp:number; def:EnemyDefinition; open:boolean; transitioning:boolean; transitionTime:number; routeSide?:-1|1; diveTargetX?:number; shotTimer?:number; formationIndex?:number }
+interface EnemyEntity { x:number; y:number; vx:number; vy:number; age:number; hp:number; maxHp:number; def:EnemyDefinition; open:boolean; transitioning:boolean; transitionTime:number; routeSide?:-1|1; diveTargetX?:number; diveTargetY?:number; shotTimer?:number; formationIndex?:number; fastEntry?:boolean }
 interface Particle { x:number; y:number; vx:number; vy:number; life:number; maxLife:number; color:string; size:number }
 interface BossEntity { x:number; y:number; hp:number; maxHp:number; phase:number; age:number; open:boolean }
 type PowerupType = 'fireRate' | 'multiShot' | 'damage' | 'medikit' | 'heart';
@@ -52,6 +52,7 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
 
   private ctx?:CanvasRenderingContext2D;
   private readonly backgroundScrollSpeed=34;
+  private readonly playerTopBoundary=90;
   private backgroundScroll=0;
   private backgroundHeight=2277;
   private loseSoundPlayed=false;
@@ -83,9 +84,22 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
   private shotTimer=0;
   private spawnTimer=1.2;
   private wave=0;
+  private waveSpawned=false;
+  private waveClearedDelay=0;
+  private waveEnemyQueue:EnemyEntity[]=[];
+  private waveEnemySpawnTimer=0;
   private boss:BossEntity={x:640,y:130,hp:650,maxHp:650,phase:1,age:0,open:false};
   private bossActive=false;
   private bossDead=false;
+  private bossWaveActive=false;
+  private bossEnemy?:EnemyEntity;
+  private diverQueueRemaining=0;
+  private diverSpawnTimer=0;
+  private readonly diverBatchSize=35;
+  private readonly diverSpawnInterval=2.8;
+  private diverBatchIndex=0;
+  private diverBatchesRemaining=0;
+  private diverScheduleTimer=0;
   private bossFreeze=0;
   private bossShotTimer=0;
   private shake=0;
@@ -175,7 +189,11 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     if(this.paused)this.audio.pauseMusic();
     else if(!this.hidden&&!this.gameOver&&!this.skipSequence&&!this.finished)this.audio.resumeMusic();
   }
-  continue():void { this.lives=3;this.health=100;this.invulnerable=1.5;this.bullets=[];this.enemies=[];this.gameOver=false;this.loseSoundPlayed=false;this.challengeSkipped=false;this.lastTime=performance.now();this.audio.playScene('gameplay'); }
+  continue():void {
+    this.lives=3;this.health=100;this.invulnerable=1.5;this.bullets=[];this.gameOver=false;this.loseSoundPlayed=false;this.challengeSkipped=false;
+    this.enemies=this.bossEnemy?[this.bossEnemy]:[];
+    this.lastTime=performance.now();this.audio.playScene('gameplay');
+  }
   retry():void { this.resetLevel();this.loseSoundPlayed=false;this.challengeSkipped=false;this.audio.playScene('gameplay'); }
   skip():void { this.skipSequence=true; }
   advanceSkip():void { if(this.skipIndex<this.skipLines.length-1)this.skipIndex++;else this.finish(true,false); }
@@ -199,11 +217,16 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     this.finished=false;
     this.elapsed=0;this.presentation=true;this.presentationElapsed=0;this.lives=3;this.health=100;this.invulnerable=0;
     this.score=0;this.enemiesDefeated=0;this.damageReceived=0;this.deaths=0;this.spawnTimer=1.2;this.wave=0;
+    this.waveSpawned=false;this.waveClearedDelay=0;
+    this.waveEnemyQueue=[];this.waveEnemySpawnTimer=0;
+    this.powerupConfig.dropChance=.18;this.powerupConfig.maxSimultaneous=2;this.powerupConfig.dropInterval=7;
     this.bullets=[];this.enemies=[];this.particles=[];this.powerups=[];this.bossActive=false;this.bossDead=false;this.bossFreeze=0;
+    this.bossWaveActive=false;this.bossEnemy=undefined;this.diverQueueRemaining=0;this.diverSpawnTimer=0;this.diverBatchIndex=0;
+    this.diverBatchesRemaining=0;this.diverScheduleTimer=0;
     this.dashActive=0;this.dashCooldown=0;this.dashReady=true;
     this.fireRateBoost=null;this.multiShotBoost=null;this.damageBoost=null;
     this.powerupDropCooldown=0;this.nextPowerupIndex=0;this.pickupNotice='';this.pickupNoticeTimer=0;
-    this.boss={x:640,y:130,hp:650,maxHp:650,phase:1,age:0,open:false};
+    this.boss={x:640,y:130,hp:1950,maxHp:1950,phase:1,age:0,open:false};
     this.player={x:640,y:620,w:20,h:23,vx:0,vy:0};this.gameOver=false;this.skipSequence=false;this.skipIndex=0;
   }
 
@@ -244,7 +267,7 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     if(dx&&dy){dx*=.707;dy*=.707;}
     if(dx||dy)this.lastDirection={x:dx,y:dy};
     const speed=this.fighter?.speed??340;
-    if(this.dashActive<=0){this.player.x=Math.max(24,Math.min(1256,this.player.x+dx*speed*dt));this.player.y=Math.max(310,Math.min(686,this.player.y+dy*speed*dt));}
+    if(this.dashActive<=0){this.player.x=Math.max(24,Math.min(1256,this.player.x+dx*speed*dt));this.player.y=Math.max(this.playerTopBoundary,Math.min(686,this.player.y+dy*speed*dt));}
 
     this.shotTimer-=dt;
     if(this.keys.has(' ')||this.keys.has('z')){
@@ -254,9 +277,26 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
       }
     }
 
-    if(!this.bossActive&&this.elapsed<42){
-      this.spawnTimer-=dt;if(this.spawnTimer<=0){this.spawnWave();this.wave++;this.spawnTimer=Math.max(2.15,4.2-this.elapsed*.035);}
-    }else if(!this.bossActive){this.bossActive=true;this.enemies=[];this.bullets=this.bullets.filter(b=>b.owner==='enemy');}
+    if(!this.bossActive&&!this.bossWaveActive){
+      if(!this.waveSpawned){
+        this.spawnTimer-=dt;
+        if(this.spawnTimer<=0){
+          this.spawnWave();
+          this.waveSpawned=true;
+        }
+      }else if(this.enemies.length===0&&this.diverQueueRemaining===0&&this.diverBatchesRemaining===0&&this.waveEnemyQueue.length===0){
+        this.waveClearedDelay-=dt;
+        if(this.waveClearedDelay<=0){
+          this.wave++;
+          this.waveSpawned=false;
+          this.waveClearedDelay=1;
+          this.spawnTimer=Math.max(2.15,4.2-this.elapsed*.035);
+        }
+      }
+    }
+    if(!this.bossActive&&!this.bossWaveActive)this.spawnDiverSchedule(dt);
+    if(!this.bossActive&&!this.bossWaveActive)this.spawnDiverBatches(dt);
+    if(!this.bossActive&&!this.bossWaveActive)this.spawnQueuedWaveEnemies(dt);
     if(this.bossActive&&!this.bossDead)this.updateBoss(dt);
 
     for(const enemy of this.enemies)this.updateEnemy(enemy,dt);
@@ -345,7 +385,7 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     if(this.dashActive>0){
       this.dashActive-=dt;
       this.player.x=Math.max(24,Math.min(1256,this.player.x+this.player.vx*dt));
-      this.player.y=Math.max(310,Math.min(686,this.player.y+this.player.vy*dt));
+      this.player.y=Math.max(this.playerTopBoundary,Math.min(686,this.player.y+this.player.vy*dt));
       if(Math.random()<.8)this.particles.push({x:this.player.x-this.player.vx*.018,y:this.player.y-this.player.vy*.018,vx:-this.player.vx*.1,vy:-this.player.vy*.1,life:.18,maxLife:.18,color:'#91ff65',size:3+Math.random()*4});
       if(this.dashActive<=0){this.player.vx=0;this.player.vy=0;}
     }
@@ -357,22 +397,120 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
 
   private spawnWave():void {
     const ramp=Math.min(1,this.elapsed/42);
-    if(this.wave===3||this.wave===8){
-      const def=ENEMY_REGISTRY[this.wave===3?'minibossE':'minibossEClone'];
-      this.enemies.push({x:640,y:-120,vx:0,vy:48,age:0,hp:def.hp,maxHp:def.hp,def,open:false,transitioning:false,transitionTime:0,routeSide:1,shotTimer:1.2});
+    if(this.wave===4){
+      const def=ENEMY_REGISTRY['minibossE'];
+      const boss:EnemyEntity={x:640,y:-120,vx:0,vy:48,age:0,hp:def.hp,maxHp:def.hp,def,open:false,transitioning:false,transitionTime:0,routeSide:1,shotTimer:1.2};
+      this.enemies=[];
+      this.bullets=[];
+      this.waveEnemyQueue=[];
+      this.diverQueueRemaining=0;
+      this.waveEnemySpawnTimer=0;
+      this.diverBatchesRemaining=0;this.diverScheduleTimer=0;
+      this.enemies.push(boss);
+      this.bossEnemy=boss;
+      this.bossWaveActive=true;
+      return;
+    }
+    if(this.wave===8){
+      const def=ENEMY_REGISTRY['minibossEClone'];
+      const boss:EnemyEntity={x:640,y:-120,vx:0,vy:48,age:0,hp:def.hp,maxHp:def.hp,def,open:false,transitioning:false,transitionTime:0,routeSide:1,shotTimer:1.2};
+      this.enemies=[];
+      this.bullets=[];
+      this.waveEnemyQueue=[];
+      this.diverQueueRemaining=0;
+      this.waveEnemySpawnTimer=0;
+      this.diverBatchesRemaining=0;this.diverScheduleTimer=0;
+      this.enemies.push(boss);
+      this.bossEnemy=boss;
+      this.bossWaveActive=true;
+      return;
+    }
+    if(this.wave===13){
+      this.bossActive=true;
+      this.bossDead=false;
+      this.boss={x:640,y:130,hp:1950,maxHp:1950,phase:1,age:0,open:false};
+      this.bossShotTimer=1.2;
+      this.enemies=[];
+      this.waveEnemyQueue=[];
+      this.diverQueueRemaining=0;
+      this.waveEnemySpawnTimer=0;
+      this.diverBatchesRemaining=0;this.diverScheduleTimer=0;
+      this.bullets=this.bullets.filter(bullet=>bullet.owner==='enemy');
       return;
     }
     const ids=ramp>.65?['crocotank','carrierBig','carrierBigGold','carrier','carrierGold','crablander','crablanderGold','crossbox','ring','ringGold','fireballs','fireballsGold','guardian','knightship']:
-      ramp>.35?['carrierBig','carrier','carrierGold','crablander','diver','diverGold','ring','ringGold','crossbox','fireballs','guardian']:['carrier','crablander','diver','diverGold','ring','ringGold','guardian'];
-    const count=ramp>.65?5:4;
+      ramp>.35?['carrierBig','carrier','carrierGold','crablander','ring','ringGold','crossbox','fireballs','guardian']:['carrier','crablander','ring','ringGold','guardian'];
+    const count=Math.min(72,Math.round(6*Math.pow(1.17,this.wave)));
+    if((this.wave+1)%2===0&&this.wave!==4&&this.wave!==8&&this.wave!==13){
+      this.diverBatchesRemaining=Math.min(6,3+Math.floor(this.wave/4));
+      this.diverScheduleTimer=1.2;
+      this.diverQueueRemaining=0;
+    }
+    const effectiveDropChance=Math.min(.7,.25*Math.pow(1.1,this.wave));
+    this.powerupConfig.dropChance=effectiveDropChance;
+    this.powerupConfig.maxSimultaneous=Math.min(10,3+Math.floor(this.wave/5));
+    this.powerupConfig.dropInterval=Math.max(1.8,6-Math.floor(this.wave/4)*.65);
     for(let i=0;i<count;i++){
       const id=ids[(i+this.wave)%ids.length];
       const def=ENEMY_REGISTRY[id];
       const x=160+i*(960/(count-1));
       const hp=def.variant==='gold'?def.hp:def.hp;
       const routeSide=(i%2===0?1:-1) as -1|1;
-      this.enemies.push({x,y:-70-i*18,vx:routeSide*def.speed*.35,vy:def.speed,age:0,hp,maxHp:hp,def,open:false,transitioning:false,transitionTime:0,routeSide,diveTargetX:Math.max(180,Math.min(1100,400+Math.random()*480)),shotTimer:def.shotInterval??1.2,formationIndex:i});
+      const fastEntry=['crocotank','carrierBig','carrierBigGold','knightship','crossbox','crossboxOpen'].includes(def.id);
+      const enemy:EnemyEntity={x,y:-70-i*12,vx:routeSide*def.speed*.35,vy:def.speed,age:0,hp,maxHp:hp,def,open:false,transitioning:false,transitionTime:0,routeSide,diveTargetX:Math.max(180,Math.min(1100,400+Math.random()*480)),diveTargetY:Math.max(420,Math.min(680,300+Math.random()*380)),shotTimer:def.shotInterval??1.2,formationIndex:i,fastEntry};
+      this.waveEnemyQueue.push(enemy);
     }
+  }
+
+  private spawnQueuedWaveEnemies(dt:number):void {
+    if(this.waveEnemyQueue.length===0)return;
+    this.waveEnemySpawnTimer-=dt;
+    if(this.waveEnemySpawnTimer>0)return;
+    if(this.enemies.length>=72){this.waveEnemySpawnTimer=.2;return;}
+    const enemy=this.waveEnemyQueue.shift();
+    if(enemy)this.enemies.push(enemy);
+    const speedMultiplier=1-Math.min(.55,this.elapsed/90);
+    this.waveEnemySpawnTimer=.28*speedMultiplier;
+  }
+
+  private spawnDiverSchedule(dt:number):void {
+    if(this.diverBatchesRemaining<=0)return;
+    if(this.diverQueueRemaining>0)return;
+    this.diverScheduleTimer-=dt;
+    if(this.diverScheduleTimer>0)return;
+
+    const availableSlots=72-this.enemies.length;
+    if(availableSlots<this.diverBatchSize){this.diverScheduleTimer=.5;return;}
+    this.diverQueueRemaining=this.diverBatchSize;
+    this.diverBatchesRemaining--;
+    this.diverScheduleTimer=5.2;
+  }
+
+  private spawnDiverBatches(dt:number):void {
+    if(this.diverQueueRemaining<=0)return;
+    this.diverSpawnTimer-=dt;
+    if(this.diverSpawnTimer>0)return;
+    const maxEnemies=72;
+    const availableSlots=maxEnemies-this.enemies.length;
+    if(availableSlots<this.diverBatchSize){this.diverSpawnTimer=.5;return;}
+    const available=Math.min(this.diverQueueRemaining,this.diverBatchSize);
+
+    for(let i=0;i<available;i++){
+      const gold=this.diverBatchIndex%4===3;
+      const def=ENEMY_REGISTRY[gold?'diverGold':'diver'];
+      const x=80+(i*(1120/(available-1||1)))+(Math.random()*24-12);
+      this.enemies.push({
+        x,y:-60-Math.random()*80,vx:0,vy:def.speed,
+        age:0,hp:def.hp,maxHp:def.hp,def,open:false,
+        transitioning:false,transitionTime:0,routeSide:i%2===0?1:-1,
+        diveTargetX:Math.max(24,Math.min(1256,this.player.x)),
+        diveTargetY:Math.max(this.playerTopBoundary,Math.min(686,this.player.y)),
+        shotTimer:99,formationIndex:i
+      });
+    }
+    this.diverBatchIndex++;
+    this.diverQueueRemaining-=available;
+    this.diverSpawnTimer=this.diverSpawnInterval;
   }
 
   private updateEnemy(enemy:EnemyEntity,dt:number):void {
@@ -380,14 +518,23 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     const def=enemy.def;
     const pattern=def.movementPattern;
     const side=enemy.routeSide??1;
-    if(pattern==='ringLine'){
+    if(enemy.fastEntry){
+      enemy.y+=620*dt;
+      enemy.x+=side*def.speed*.12*dt;
+      if(enemy.y>=180){
+        enemy.fastEntry=false;
+        enemy.y=180;
+      }
+    }else if(pattern==='ringLine'){
       enemy.y+=enemy.vy*dt;
       enemy.x+=side*def.speed*.16*dt;
       if(enemy.y>220)enemy.x+=side*def.speed*.08*dt;
     }else if(pattern==='diverDive'){
       enemy.y+=enemy.vy*1.15*dt;
       const target=enemy.diveTargetX??640;
+      const targetY=enemy.diveTargetY??enemy.y;
       enemy.x+=(target-enemy.x)*dt*.9;
+      enemy.y+=(targetY-enemy.y)*dt*.22;
       enemy.x=Math.max(50,Math.min(1230,enemy.x));
     }else if(pattern==='carrierRoute'){
       enemy.y+=enemy.vy*.72*dt;
@@ -405,15 +552,17 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
       enemy.y+=enemy.vy*.82*dt;
       enemy.x+=side*def.speed*.28*dt;
     }else if(pattern==='vertical'||def.behavior==='vertical'){
-      enemy.y+=enemy.vy*dt;
+      enemy.y+=enemy.vy*(def.id==='carrierBig'||def.id==='carrierBigGold'?.52:1)*dt;
     }else if(pattern==='horizontal'||def.behavior==='horizontal'){
-      enemy.y+=enemy.vy*.75*dt;
+      const descentMultiplier=def.id==='crocotank'?.32:.75;
+      enemy.y+=enemy.vy*descentMultiplier*dt;
       enemy.x+=Math.sin(enemy.age*1.35)*side*42*dt;
     }else if(pattern==='diagonal'||def.behavior==='diagonal'){
       enemy.y+=enemy.vy*dt;
       enemy.x+=enemy.vx*.55*dt;
     }else if(pattern==='formation'||def.behavior==='formation'){
-      enemy.y+=enemy.vy*.7*dt;
+      const descentMultiplier=def.id==='knightship'?.38:.7;
+      enemy.y+=enemy.vy*descentMultiplier*dt;
       enemy.x+=Math.sin(enemy.age*2.4+(enemy.formationIndex??0)*.35)*70*dt;
     }else if(pattern==='entryExit'||def.behavior==='entryExit'){
       enemy.y+=enemy.vy*.9*dt;
@@ -443,26 +592,42 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     enemy.shotTimer=(enemy.shotTimer??def.shotInterval??1.2)-dt;
     if(enemy.shotTimer<=0&&enemy.y>20&&enemy.y<540&&def.shotPattern!=='none'){
       this.enemyShot(enemy);
-      enemy.shotTimer=Math.max(.65,(def.shotInterval??1.2)*COMBAT_BALANCE.enemyShotIntervalMultiplier);
+      const bossPhase=def.boss?(enemy.hp/enemy.maxHp>.666?1:enemy.hp/enemy.maxHp>.333?2:3):1;
+      const bossIntervalMultiplier=def.boss?(bossPhase===1?1:bossPhase===2?.78:.58):1;
+      enemy.shotTimer=Math.max(.42,(def.shotInterval??1.2)*COMBAT_BALANCE.enemyShotIntervalMultiplier*bossIntervalMultiplier);
     }
   }
 
   private enemyShot(enemy:EnemyEntity):void {
     const def=enemy.def;
     const angle=Math.atan2(this.player.y-enemy.y,this.player.x-enemy.x);
+    const bossPhase=def.boss ? (enemy.hp/enemy.maxHp>.666?1:enemy.hp/enemy.maxHp>.333?2:3) : 1;
+    if(def.boss&&bossPhase>=2){
+      const spiralCount=bossPhase===2?4:8;
+      for(let i=0;i<spiralCount;i++){
+        const spiral=enemy.age*1.8+i*Math.PI*2/spiralCount+(bossPhase===3?Math.random()*0.35:0);
+        const speed=170+(bossPhase-1)*35;
+        this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(spiral)*speed,Math.sin(spiral)*speed,i%2===0?'diamond':'dot');
+      }
+    }
     if(def.shotPattern==='aimed')this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(angle)*210,Math.sin(angle)*210,'dot');
     if(def.shotPattern==='double'){for(const offset of[-18,18])this.addEnemyBullet(enemy.x+offset,enemy.y+20,Math.cos(angle)*190,Math.sin(angle)*190,'dot');}
     if(def.shotPattern==='fan'){
-      const middle=(COMBAT_BALANCE.fanProjectileCount-1)/2;
-      for(let i=0;i<COMBAT_BALANCE.fanProjectileCount;i++){
-        const fan=angle+(i-middle)*COMBAT_BALANCE.fanStepRadians;
-        this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(fan)*190,Math.sin(fan)*190,'diamond');
+      const fanCount=def.boss?(bossPhase===1?COMBAT_BALANCE.fanProjectileCount:bossPhase===2?6:9):COMBAT_BALANCE.fanProjectileCount;
+      const middle=(fanCount-1)/2;
+      for(let i=0;i<fanCount;i++){
+        const chaos=def.boss?(bossPhase===2?Math.sin(enemy.age*3)*.08:bossPhase===3?(Math.random()-.5)*.18:0):0;
+        const fan=angle+(i-middle)*COMBAT_BALANCE.fanStepRadians+chaos;
+        const speed=def.boss?190*(1+(bossPhase-1)*.12):190;
+        this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(fan)*speed,Math.sin(fan)*speed,'diamond');
       }
     }
     if(def.shotPattern==='radial'){
-      for(let i=0;i<COMBAT_BALANCE.radialProjectileCount;i++){
-        const radial=Math.PI*2*i/COMBAT_BALANCE.radialProjectileCount+enemy.age*.5;
-        this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(radial)*155,Math.sin(radial)*155,'dot');
+      const radialCount=def.boss?(bossPhase===1?COMBAT_BALANCE.radialProjectileCount:bossPhase===2?12:18):COMBAT_BALANCE.radialProjectileCount;
+      for(let i=0;i<radialCount;i++){
+        const radial=Math.PI*2*i/radialCount+enemy.age*.5;
+        const speed=def.boss?155*(1+(bossPhase-1)*.12):155;
+        this.addEnemyBullet(enemy.x,enemy.y+20,Math.cos(radial)*speed,Math.sin(radial)*speed,'dot');
       }
     }
   }
@@ -474,11 +639,12 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
 
   private updateBoss(dt:number):void {
     this.boss.age+=dt;
-    this.boss.x=640+Math.sin(this.boss.age*1.05)*390;
-    this.boss.y=180+Math.sin(this.boss.age*1.7)*25;
+    const ratio=this.boss.hp/this.boss.maxHp;
+    const movementMultiplier=ratio>.66?1:ratio>.33?1.45:2;
+    this.boss.x=640+Math.sin(this.boss.age*1.05*movementMultiplier)*390+Math.sin(this.boss.age*2.7)*55*(ratio<=.33?1:0);
+    this.boss.y=180+Math.sin(this.boss.age*1.7*movementMultiplier)*25+Math.cos(this.boss.age*3.1)*12*(ratio<=.33?1:0);
     this.boss.x=Math.max(220,Math.min(1060,this.boss.x));
     this.boss.y=Math.max(155,Math.min(205,this.boss.y));
-    const ratio=this.boss.hp/this.boss.maxHp;
     const phase=ratio>.66?1:ratio>.33?2:3;
     if(phase!==this.boss.phase){this.boss.phase=phase;this.boss.open=phase>=2;this.flash=.22;this.shake=.35;}
     this.bossShotTimer-=dt;
@@ -486,20 +652,31 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
       if(this.boss.phase===1){
         const count=COMBAT_BALANCE.bossSpreadProjectiles;
         for(let i=0;i<count;i++){
-          const angle=Math.atan2(this.player.y-this.boss.y,this.player.x-this.boss.x)+(i-(count-1)/2)*.18;
-          this.addEnemyBullet(this.boss.x,this.boss.y+50,Math.cos(angle)*190,Math.sin(angle)*190,'diamond');
+          const wobble=Math.sin(this.boss.age*2)*.04;
+          const angle=Math.atan2(this.player.y-this.boss.y,this.player.x-this.boss.x)+(i-(count-1)/2)*.18+wobble;
+          this.addEnemyBullet(this.boss.x,this.boss.y+50,Math.cos(angle)*190,Math.sin(angle)*190,i%2===0?'diamond':'dot');
         }
       }
       if(this.boss.phase===2){
         for(let i=0;i<COMBAT_BALANCE.bossRadialProjectiles;i++){
           const angle=Math.PI*2*i/COMBAT_BALANCE.bossRadialProjectiles+this.boss.age*.7;
-          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*155,Math.sin(angle)*155,'dot');
+          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*155,Math.sin(angle)*155,i%2===0?'dot':'diamond');
+        }
+        const aimed=Math.atan2(this.player.y-this.boss.y,this.player.x-this.boss.x);
+        for(let i=-2;i<=2;i++){
+          const angle=aimed+i*.11+Math.sin(this.boss.age*4)*.08;
+          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*220,Math.sin(angle)*220,'diamond');
         }
       }
       if(this.boss.phase===3){
         for(let i=0;i<COMBAT_BALANCE.bossFinalRadialProjectiles;i++){
-          const angle=Math.PI*2*i/COMBAT_BALANCE.bossFinalRadialProjectiles-this.boss.age*1.4;
-          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*210,Math.sin(angle)*210,'diamond');
+          const angle=Math.PI*2*i/COMBAT_BALANCE.bossFinalRadialProjectiles-this.boss.age*1.4+(Math.random()-.5)*.12;
+          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*210*(.9+Math.random()*.25),Math.sin(angle)*210*(.9+Math.random()*.25),i%3===0?'dot':'diamond');
+        }
+        const aimed=Math.atan2(this.player.y-this.boss.y,this.player.x-this.boss.x);
+        for(let i=-4;i<=4;i++){
+          const angle=aimed+i*.075+(Math.random()-.5)*.14;
+          this.addEnemyBullet(this.boss.x,this.boss.y+55,Math.cos(angle)*245,Math.sin(angle)*245,i%2===0?'diamond':'dot');
         }
       }
       this.bossShotTimer=this.boss.phase===3?COMBAT_BALANCE.bossShotIntervals.phase3:this.boss.phase===2?COMBAT_BALANCE.bossShotIntervals.phase2:COMBAT_BALANCE.bossShotIntervals.phase1;
@@ -525,9 +702,34 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
       }
     }
     for(const enemy of this.enemies){
-      if(enemy.hp<=0){this.score+=enemy.def.score+(enemy.def.variant==='gold'?enemy.def.bonus??0:0);this.enemiesDefeated++;this.explode(enemy.x,enemy.y,enemy.def.variant==='gold'?'#ff9d00':'#91ff65',18);this.spawnPowerup(enemy.x,enemy.y);enemy.hp=-1;}
+      if(enemy.hp<=0){
+        this.score+=enemy.def.score+(enemy.def.variant==='gold'?enemy.def.bonus??0:0);
+        this.enemiesDefeated++;
+        this.explode(enemy.x,enemy.y,enemy.def.variant==='gold'?'#ff9d00':'#91ff65',18);
+        if(enemy.def.boss&&enemy===this.bossEnemy){
+          this.bossEnemy=undefined;
+          this.bossWaveActive=false;
+          this.wave++;
+          this.waveSpawned=false;
+          this.waveClearedDelay=1;
+          this.spawnTimer=Math.max(2.15,4.2-this.elapsed*.035);
+        }else{
+          this.spawnPowerup(enemy.x,enemy.y);
+        }
+        enemy.hp=-1;
+      }
       const scale=(enemy.def.renderScale??1)*COMBAT_BALANCE.enemyVisualScale;
-      if(enemy.hp>0&&this.invulnerable<=0&&Math.abs(enemy.x-this.player.x)<(enemy.def.hitbox.width*scale+7)/2&&Math.abs(enemy.y-this.player.y)<(enemy.def.hitbox.height*scale+7)/2){enemy.hp=-1;this.takeDamage(28);}
+      if(enemy.hp>0&&this.invulnerable<=0&&Math.abs(enemy.x-this.player.x)<(enemy.def.hitbox.width*scale+7)/2&&Math.abs(enemy.y-this.player.y)<(enemy.def.hitbox.height*scale+7)/2){
+        if(enemy.def.boss){
+          this.takeDamage(100);
+        }else{
+          enemy.hp=-1;
+          this.takeDamage(28);
+        }
+      }
+    }
+    if(this.bossActive&&!this.bossDead&&this.invulnerable<=0&&this.hitRect(this.player,this.boss.x,this.boss.y,380,240)){
+      this.takeDamage(100);
     }
     for(let i=this.powerups.length-1;i>=0;i--){
       const powerup=this.powerups[i];
@@ -620,8 +822,15 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     const image=this.sprites.get(this.fighter?this.fighter.sprite:'');
     ctx.save();ctx.translate(this.player.x,this.player.y);
     const size=96*COMBAT_BALANCE.playerVisualScale;
-    if(image)ctx.drawImage(image,-size/2,-size/2,size,size);
-    else {ctx.fillStyle='#91ff65';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(16,20);ctx.lineTo(-16,20);ctx.closePath();ctx.fill();}
+    if(this.fighter&&!this.sprites.drawAnimatedGif(ctx,this.fighter.sprite,this.elapsed,-size/2,-size/2,size,size)&&image){
+      ctx.drawImage(image,-size/2,-size/2,size,size);
+    }
+    else if(!this.fighter){
+      ctx.fillStyle='#91ff65';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(16,20);ctx.lineTo(-16,20);ctx.closePath();ctx.fill();
+    }
+    else if(!image){
+      ctx.fillStyle='#91ff65';ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(16,20);ctx.lineTo(-16,20);ctx.closePath();ctx.fill();
+    }
     ctx.fillStyle='#ff9d00';ctx.fillRect(-2,-2,4,4);ctx.restore();
   }
 
@@ -631,7 +840,9 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     const scale=(enemy.def.renderScale??1)*COMBAT_BALANCE.enemyVisualScale;
     const width=enemy.def.visualSize.width*scale;
     const height=enemy.def.visualSize.height*scale;
-    if(image)ctx.drawImage(image,-width/2,-height/2,width,height);
+    if(!this.sprites.drawAnimatedGif(ctx,enemy.def.sprite,this.elapsed,-width/2,-height/2,width,height)&&image){
+      ctx.drawImage(image,-width/2,-height/2,width,height);
+    }
     if(enemy.transitioning){ctx.globalAlpha=.35;ctx.fillStyle='#ff9d00';ctx.fillRect(-width/2,-height/2,width,height);}
     ctx.restore();
   }
@@ -640,7 +851,10 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     const path=this.boss.open?'/assets/bosses/Spr_boss_a_open.gif':'/assets/bosses/Spr_boss_a.gif';
     const image=this.sprites.get(path);
     ctx.save();ctx.translate(this.boss.x,this.boss.y);
-    if(image)ctx.drawImage(image,-220,-150,440,300);else{ctx.fillStyle='#15351f';ctx.fillRect(-210,-116,420,232);}
+    if(!this.sprites.drawAnimatedGif(ctx,path,this.elapsed,-220,-150,440,300)&&image){
+      ctx.drawImage(image,-220,-150,440,300);
+    }
+    if(!image&&!this.sprites.animatedGifs.has(path)){ctx.fillStyle='#15351f';ctx.fillRect(-210,-116,420,232);}
     ctx.restore();
   }
 
@@ -706,7 +920,8 @@ export class ZeroRangerComponent implements AfterViewInit, OnDestroy {
     ctx.fillRect(968,662,288,46);
     ctx.fillStyle='#17351f';ctx.fillRect(980,682,180,10);ctx.fillStyle=this.dashActive>0?'#ff9d00':'#91ff65';ctx.fillRect(980,682,180*Math.max(0,progress),10);
     ctx.fillStyle='#dcebd7';ctx.fillText(this.dashActive>0?'DASH ACTIVE':this.dashReady?'DASH READY':`DASH ${Math.ceil(this.dashCooldown)}s`,980,674);
-    if(this.bossActive&&!this.bossDead){ctx.fillStyle='#17351f';ctx.fillRect(760,18,490,16);ctx.fillStyle='#ff9d00';ctx.fillRect(760,18,490*Math.max(0,this.boss.hp/this.boss.maxHp),16);ctx.fillStyle='#dcebd7';ctx.textAlign='right';ctx.fillText(`BOSS FASE ${this.boss.phase}`,1250,54);}
+    if(this.bossActive&&!this.bossDead){ctx.fillStyle='#17351f';ctx.fillRect(760,18,490,16);ctx.fillStyle='#ff9d00';ctx.fillRect(760,18,490*Math.max(0,this.boss.hp/this.boss.maxHp),16);ctx.fillStyle='#dcebd7';ctx.textAlign='right';ctx.fillText(`SPR_BOSS_A FASE ${this.boss.phase}`,1250,54);}
+    if(this.bossEnemy&&this.bossEnemy.hp>0){ctx.fillStyle='#17351f';ctx.fillRect(760,18,490,16);ctx.fillStyle='#ff9d00';ctx.fillRect(760,18,490*Math.max(0,this.bossEnemy.hp/this.bossEnemy.maxHp),16);ctx.fillStyle='#dcebd7';ctx.textAlign='right';ctx.fillText(this.bossEnemy.def.name.toUpperCase(),1250,54);}
     this.drawBoostIndicator(ctx,'FIRE RATE',this.fireRateBoost,24,'#48dfff');
     this.drawBoostIndicator(ctx,'MULTI SHOT',this.multiShotBoost,164,'#fff04a');
     this.drawBoostIndicator(ctx,'DAMAGE',this.damageBoost,304,'#ff5148');

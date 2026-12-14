@@ -1,8 +1,10 @@
 import { ENEMY_REGISTRY, FIGHTERS } from './enemy-registry';
 
 describe('combat balance registry', () => {
-  it('gives Decker and Rybb equal per-projectile damage while keeping Decker faster', () => {
-    expect(FIGHTERS.DECKER.damage).toBe(FIGHTERS.RYBB.damage);
+  it('balances Decker and Rybb without changing Decker', () => {
+    expect(FIGHTERS.RYBB.damage).toBeCloseTo(1.35 * 4.5);
+    expect(FIGHTERS.DECKER.shotInterval).toBeCloseTo(0.065 - 0.0003);
+    expect(FIGHTERS.RYBB.shotInterval).toBeCloseTo(0.15 + 0.2);
     expect(FIGHTERS.DECKER.shotInterval).toBeLessThan(FIGHTERS.RYBB.shotInterval);
   });
 
@@ -30,5 +32,27 @@ describe('combat balance registry', () => {
       );
 
     expect(enemies.every(enemy => enemy.visualSize.width * (enemy.renderScale ?? 1) < smallestOtherEnemyWidth)).toBeTrue();
+  });
+
+  it('defines Diver variants without firing', () => {
+    expect(ENEMY_REGISTRY['diver'].shotPattern).toBe('none');
+    expect(ENEMY_REGISTRY['diverGold'].shotPattern).toBe('none');
+    expect(ENEMY_REGISTRY['diver'].speed).toBe(230);
+    expect(ENEMY_REGISTRY['diverGold'].speed).toBe(230);
+  });
+
+  it('triples miniboss health', () => {
+    expect(ENEMY_REGISTRY['minibossE'].hp).toBe(540);
+    expect(ENEMY_REGISTRY['minibossEClone'].hp).toBe(540);
+  });
+
+  it('uses the requested RYBB damage and enemy sizes', () => {
+    expect(FIGHTERS.RYBB.damage).toBeCloseTo(6.075);
+    expect(ENEMY_REGISTRY['crossbox'].renderScale).toBe(0.70);
+    const carrierBig=ENEMY_REGISTRY['carrierBig'];
+    const knightship=ENEMY_REGISTRY['knightship'];
+    expect(knightship.renderScale).toBeCloseTo(
+      (carrierBig.renderScale ?? 1) * carrierBig.visualSize.width / knightship.visualSize.width
+    );
   });
 });
